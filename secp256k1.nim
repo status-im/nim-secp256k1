@@ -670,6 +670,9 @@ proc default*(T: type SkSchnorrSignature): T {.error: "loophole".}
 proc default*(T: type SkEcdhSecret): T {.error: "loophole".}
 
 func tweakAdd*(secretKey: var SkSecretKey, tweak: openArray[byte]): SkResult[void] =
+  if len(tweak) != 32:
+    return err("Tweak length invalid")
+
   let res = secp256k1_ec_seckey_tweak_add(
     secp256k1_context_static, secretKey.data.baseAddr, tweak.baseAddr)
   if res != 1:
@@ -678,6 +681,9 @@ func tweakAdd*(secretKey: var SkSecretKey, tweak: openArray[byte]): SkResult[voi
     ok()
 
 func tweakMul*(secretKey: var SkSecretKey, tweak: openArray[byte]): SkResult[void] =
+  if len(tweak) != 32:
+    return err("Tweak length invalid")
+
   let res = secp256k1_ec_seckey_tweak_mul(
     secp256k1_context_static, secretKey.data.baseAddr, tweak.baseAddr)
   if res != 1:
