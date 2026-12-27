@@ -3,6 +3,8 @@ import
   std/unittest,
   stew/ptrops
 
+from ../secp256k1/abi import SECP256K1_TAG_PUBKEY_ODD
+
 {.used.}
 
 const
@@ -81,6 +83,71 @@ suite "secp256k1":
       SkMessage.fromBytes([]).isErr()
       SkMessage.fromBytes([0'u8]).isErr()
       SkMessage.fromBytes(array[32, byte](msg0)).isOk()
+
+  test "Negated and tweaked keys":
+    var tweak: array[32, byte]
+    doAssert workingRng(tweak)
+
+    var one: array[32, byte] # The tweaked x-only key has an odd Y coordinate
+    one[31] = 1
+
+    for t in [tweak, one]:
+      for negated in [false, true]:
+        var sk = SkSecretKey.random(otherRng)[]
+        let pk = sk.toPublicKey()
+        if negated:
+          sk.negate()
+          check:
+            sk.toPublicKey() != pk
+            sk.toPublicKey().toXOnly() == pk.toXOnly()
+
+        # Adding to the secret key or to its public key is the same
+        var
+          tweakedSk = sk
+          tweakedPk = sk.toPublicKey()
+        check:
+          tweakedSk.tweakAdd(t).isOk
+          tweakedPk.tweakAdd(t).isOk
+          tweakedPk == tweakedSk.toPublicKey()
+
+        # x-only keys have an even Y coordinate, so negate `sk` if its Y is odd
+        if sk.toPublicKey().toRawCompressed()[0] == SECP256K1_TAG_PUBKEY_ODD:
+          sk.negate()
+        check:
+          sk.tweakAdd(t).isOk
+          pk.toXOnly().tweakAdd(t)[] == sk.toPublicKey()
+
+        for size in [0, 1, 31]:
+          check:
+            tweakedPk.tweakAdd(t.toOpenArray(0, size - 1)).isErr
+            pk.toXOnly().tweakAdd(t.toOpenArray(0, size - 1)).isErr
+
+    # The sum is the point at infinity
+    var sk = SkSecretKey.random(otherRng)[]
+    let pk = sk.toPublicKey()
+    sk.negate()
+    var tweaked = pk
+    check:
+      tweaked.tweakAdd(sk.toRaw()).isErr
+      tweaked == pk
+
+    # Out of range
+    for b in tweak.mitems:
+      b = 0xff
+    check:
+      tweaked.tweakAdd(tweak).isErr
+      tweaked == pk
+      pk.toXOnly().tweakAdd(tweak).isErr
+
+  test "Taproot tweak":
+    # https://github.com/bitcoin/bitcoin/blob/v32.1/src/test/data/bip341_wallet_vectors.json#L5-L12
+    let
+      internal = SkXOnlyPublicKey.fromHex(
+        "d6889cb081036e0faefa3a35157ad71086b123b2b144b649798b494c300a961d")[]
+      tweak = SkSecretKey.fromHex(
+        "b86e7be8f39bab32a6f2c0443abbc210f0edac0e2c53d501b36b64437d9c6c70")[]
+    check internal.tweakAdd(tweak.toRaw())[].toXOnly().toHex() ==
+      "53a1f6e454df1aa2776a2814a721372d6258050de330b3c6d10ee8f4e0dda343"
 
   test "Custom hash function":
     proc customHash(output: ptr byte, x32, y32: SkConstPtrByte, data: pointer): cint

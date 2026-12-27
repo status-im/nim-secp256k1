@@ -690,3 +690,32 @@ func tweakMul*(secretKey: var SkSecretKey, tweak: openArray[byte]): SkResult[voi
     err("Tweak out of range, or equal to zero")
   else:
     ok()
+
+func negate*(secretKey: var SkSecretKey) =
+  let res = secp256k1_ec_seckey_negate(
+    secp256k1_context_static, secretKey.data.baseAddr)
+  doAssert res == 1, "cannot negate secret key, key invalid?"
+
+func tweakAdd*(publicKey: var SkPublicKey, tweak: openArray[byte]): SkResult[void] =
+  if len(tweak) != 32:
+    return err("Tweak length invalid")
+
+  var data = publicKey.data
+  if secp256k1_ec_pubkey_tweak_add(
+      secp256k1_context_static, addr data, tweak.baseAddr) != 1:
+    return err("Tweak out of range, or invalid public key")
+
+  publicKey.data = data
+  ok()
+
+func tweakAdd*(publicKey: SkXOnlyPublicKey, tweak: openArray[byte]): SkResult[SkPublicKey] =
+  if len(tweak) != 32:
+    return err("Tweak length invalid")
+
+  var data {.noinit.}: secp256k1_pubkey
+  if secp256k1_xonly_pubkey_tweak_add(
+      secp256k1_context_static, addr data, addr publicKey.data,
+      tweak.baseAddr) != 1:
+    return err("Tweak out of range, or invalid public key")
+
+  ok(SkPublicKey(data: data))
