@@ -700,12 +700,13 @@ func tweakAdd*(publicKey: var SkPublicKey, tweak: openArray[byte]): SkResult[voi
   if len(tweak) != 32:
     return err("Tweak length invalid")
 
-  let res = secp256k1_ec_pubkey_tweak_add(
-    secp256k1_context_static, addr publicKey.data, tweak.baseAddr)
-  if res != 1:
-    err("Tweak out of range, or invalid public key")
-  else:
-    ok()
+  var data = publicKey.data
+  if secp256k1_ec_pubkey_tweak_add(
+      secp256k1_context_static, addr data, tweak.baseAddr) != 1:
+    return err("Tweak out of range, or invalid public key")
+
+  publicKey.data = data
+  ok()
 
 func tweakAdd*(publicKey: SkXOnlyPublicKey, tweak: openArray[byte]): SkResult[SkPublicKey] =
   if len(tweak) != 32:

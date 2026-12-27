@@ -127,14 +127,16 @@ suite "secp256k1":
     let pk = sk.toPublicKey()
     sk.negate()
     var tweaked = pk
-    check tweaked.tweakAdd(sk.toRaw()).isErr
+    check:
+      tweaked.tweakAdd(sk.toRaw()).isErr
+      tweaked == pk
 
     # Out of range
     for b in tweak.mitems:
       b = 0xff
-    tweaked = pk
     check:
       tweaked.tweakAdd(tweak).isErr
+      tweaked == pk
       pk.toXOnly().tweakAdd(tweak).isErr
 
   test "Taproot tweak":
